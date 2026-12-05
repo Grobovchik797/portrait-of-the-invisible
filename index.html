@@ -1,1 +1,68 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Портрет невидимки | Единый экспонат</title><style>*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#080e15;color:#eef6f4;font:14px system-ui,sans-serif}header{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid #264039;background:#101b22;flex-wrap:wrap}strong{font-size:15px;margin-right:auto}nav{display:flex;gap:8px;flex-wrap:wrap}button,a{font:inherit;color:#c5d9d7;border:1px solid #32504c;background:#14252a;border-radius:8px;padding:9px 13px;text-decoration:none;cursor:pointer}button[aria-pressed=true]{color:#091d19;background:#79d3c3;border-color:#79d3c3;font-weight:650}button:focus-visible,a:focus-visible{outline:2px solid #fff;outline-offset:2px}iframe{display:block;width:100%;min-height:0;flex:1;border:0;background:#080e15}@media(max-width:600px){header{padding:9px;gap:6px}strong{width:100%}button,a{padding:7px 9px;font-size:12px}}</style></head><body><header><strong>Портрет невидимки · единый экспонат</strong><nav aria-label="Режим просмотра"><button id="science" aria-pressed="true">Научная модель · слои</button><button id="art" aria-pressed="false">Художественная галерея</button><a id="separate" href="research.html" target="_blank" rel="noopener">На отдельной странице ↗</a></nav></header><iframe id="exhibit" src="research.html" title="Интерактивная научная модель" allowfullscreen></iframe><script>const f=document.getElementById('exhibit'),s=document.getElementById('science'),a=document.getElementById('art'),l=document.getElementById('separate');function show(art){let url=art?'gallery.html':'research.html';if(f.getAttribute('src')!==url)f.src=url;f.title=art?'Художественная галерея':'Интерактивная научная модель';s.setAttribute('aria-pressed',String(!art));a.setAttribute('aria-pressed',String(art));l.href=url}s.onclick=()=>show(false);a.onclick=()=>show(true);</script></body></html>
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b141b">
+<title>Портрет невидимки | Helicobacter pylori</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;background:#080e15;color:#edf6f5;font:14px/1.4 system-ui,sans-serif}
+header{flex:none;padding:12px clamp(12px,3vw,34px);background:#101b22;border-bottom:1px solid #2b4449}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:13px;min-width:0}.mark{width:34px;height:34px;flex:none;color:#81d9c8;border:1px solid #3b6962;border-radius:10px;display:grid;place-items:center}
+.kicker{font-size:10px;letter-spacing:.14em;color:#a8c9c4;font-weight:650}h1{font-size:clamp(17px,2.1vw,23px);line-height:1.2;margin:3px 0;font-weight:650}h1 i{font-weight:450;color:#9be0d0}
+.version{font-size:11px;color:#a9c1c3;white-space:nowrap}nav{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:12px}
+a,button{font:inherit;cursor:pointer}nav a,#present{border:1px solid #37545a;background:#17282d;color:#d0e4e0;border-radius:8px;padding:8px 13px;text-decoration:none;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+nav a[aria-current="page"]{background:#8adbc9;color:#102923;border-color:#8adbc9;font-weight:700}nav a:hover,#present:hover{border-color:#9be0d0}a:focus-visible,button:focus-visible{outline:2px solid #f3c68a;outline-offset:3px}
+#present{margin-left:auto}#present svg{width:16px;height:16px;flex:none}.guide{margin:8px 0 0;color:#b1c6c8;font-size:12px}.workspace{flex:1;min-height:0;display:flex;position:relative}iframe{display:block;width:100%;height:100%;border:0;background:#080e15;flex:1}.fallback{padding:10px 14px;margin:0;color:#b1c6c8}.fallback a{color:#8adbc9}
+body.presentation header{padding:6px 12px}body.presentation .top,body.presentation .guide{display:none}body.presentation nav{margin-top:0}
+@media(max-width:600px){header{padding:10px 12px}.mark{display:none}.version{font-size:10px}.top{gap:4px}nav{gap:5px;margin-top:8px}nav a,#present{font-size:12px;padding:7px 9px;min-height:36px}#present{margin-left:0}.guide{font-size:11px;margin-top:6px}}
+@media(max-height:480px){.top,.guide{display:none}header{padding:5px 10px}nav{margin:0}}
+</style>
+</head>
+<body>
+<header>
+<div class="top">
+<div class="brand"><div class="mark" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 13c-4-7 6-13 10-6s-6 13-9 7 6-10 9-5M14 7c4 1 4-5 8-4M14 8c5 1 5 1 8 3M13 10c6 3 2 6 8 8"/></svg></div><div><div class="kicker">ИСКУССТВО ВЫЖИВАНИЯ</div><h1>Портрет невидимки · <i>H. pylori</i></h1></div></div>
+<span class="version">V0.13 · демонстрационный прототип</span>
+</div>
+<nav aria-label="Режим экспоната">
+<a id="science" href="research.html" aria-current="page" target="exhibit">Строение и функции</a>
+<a id="art" href="gallery.html" target="exhibit">Внешний вид и среда</a>
+<button id="present" type="button" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span id="presentLabel">Режим показа</span></button>
+</nav>
+<p class="guide" id="guide" aria-live="polite">Научная модель: изучите клеточные слои, структуры и механизмы выживания бактерии.</p>
+</header>
+<main class="workspace" aria-label="Интерактивный экспонат"><iframe id="exhibit" name="exhibit" src="research.html" title="Строение и функции Helicobacter pylori" allowfullscreen></iframe></main>
+<noscript><p class="fallback">Для интерактивных моделей требуется JavaScript. <a href="research.html">Научная модель</a> · <a href="gallery.html">Художественная модель</a>.</p></noscript>
+<script>
+(function(){
+"use strict";
+const frame=document.getElementById('exhibit'),science=document.getElementById('science'),art=document.getElementById('art'),guide=document.getElementById('guide'),present=document.getElementById('present'),presentLabel=document.getElementById('presentLabel');
+let active='science';
+function show(mode){
+const isArt=mode==='art',next=isArt?'gallery.html':'research.html';
+if(active!==mode){frame.src=next;active=mode;}
+frame.title=isArt?'Внешний вид и среда Helicobacter pylori':'Строение и функции Helicobacter pylori';
+science.removeAttribute('aria-current');art.removeAttribute('aria-current');
+(isArt?art:science).setAttribute('aria-current','page');
+guide.textContent=isArt?'Художественная реконструкция: портрет бактерии, среда желудка, рендеры и экспорт 3D-модели. Цвета и масштаб окружения условны.':'Научная модель: изучите клеточные слои, структуры и механизмы выживания бактерии.';
+}
+science.addEventListener('click',function(e){e.preventDefault();show('science');});
+art.addEventListener('click',function(e){e.preventDefault();show('art');});
+function setPresentation(on){document.body.classList.toggle('presentation',on);present.setAttribute('aria-pressed',String(on));presentLabel.textContent=on?'Выйти из показа':'Режим показа';}
+present.hidden=false;
+present.addEventListener('click',async function(){
+if(document.body.classList.contains('presentation')){
+if(document.fullscreenElement&&document.exitFullscreen){try{await document.exitFullscreen();}catch(e){return;}}
+setPresentation(false);return;
+}
+setPresentation(true);
+if(document.documentElement.requestFullscreen){try{await document.documentElement.requestFullscreen();}catch(e){/* compact mode remains available */}}
+});
+document.addEventListener('fullscreenchange',function(){if(!document.fullscreenElement)setPresentation(false);});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!document.fullscreenElement)setPresentation(false);});
+})();
+</script>
+</body>
+</html>
