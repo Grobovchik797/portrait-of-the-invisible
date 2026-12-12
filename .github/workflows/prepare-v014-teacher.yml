@@ -1,0 +1,72 @@
+name: V0.14 teacher release preparation
+on:
+  push:
+    branches: [release/v0.14-teacher]
+    paths: ['.github/workflows/prepare-v014-teacher.yml']
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: release/v0.14-teacher
+      - name: Transfer exact approved presentation files
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = release/v0.14-teacher
+          test "$(git hash-object gallery.html)" = eb1b4df29ea0ab7453f34defecc541b37588ef41
+          test "$(git hash-object index.html)" = 1a3cc00902350b99c6637d3781e33b912fbc3d5e
+          test "$(git hash-object research.html)" = 0f7a20d245397d585e8add19a91926864e10b21b
+          test "$(git rev-parse HEAD:research-data)" = 2aa4c24ce7fb3d543bf3b68669fe94d4c6e5ff4b
+          git fetch --depth=1 origin 8fcebd3845df5d978bc90ddd44a572237778c795
+          for name in index.html gallery.html research.html flagella-motion.html; do git show FETCH_HEAD:"$name" > "$name"; done
+          test "$(git hash-object index.html)" = 6ec79edba7e10cdaae0b9213e28153df3ccbab6e
+          test "$(git hash-object gallery.html)" = ca6fdf9ce8ec32c09282916f79c9ba16b5c4b415
+          test "$(git hash-object research.html)" = ecc6ed7ee75a6401ad426177e19eb21c8444f322
+          test "$(git hash-object flagella-motion.html)" = 0733eabd384fe49ae1ed352b22ebfbba214fa25e
+          test "$(git hash-object PROJECT_STATUS.md)" = aec103b07974f796ed343c5f62b8e8e20fedaa16
+          test ! -e netlify.toml
+          mkdir -p "$RUNNER_TEMP/qa/tools" "$RUNNER_TEMP/qa/output"
+          for name in check_rc2_final.cjs build_exhibit_presentation.py; do git show FETCH_HEAD:tools/"$name" > "$RUNNER_TEMP/qa/tools/$name"; done
+          python3 "$RUNNER_TEMP/qa/tools/build_exhibit_presentation.py" "$RUNNER_TEMP/qa/output/portrait-v014-rc2-final.html"
+          echo "4f518b012c81a6c6deacd19bf7eef7758cabf420befd2ee36b8fc2edd019e74d  $RUNNER_TEMP/qa/output/portrait-v014-rc2-final.html" | sha256sum -c
+          echo APPROVED_CONTENT_PASS
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Regression of exact release files
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/http.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/index.html >/dev/null && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node "$RUNNER_TEMP/qa/tools/check_rc2_final.cjs" "$RUNNER_TEMP/qa/output"
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads((Path(os.environ['RUNNER_TEMP'])/'qa/output/final-regression.json').read_text())
+          assert len(r)==41 and all(x['pass'] for x in r)
+          print('RELEASE_REGRESSION=41/41')
+          PY
+      - name: Save regression evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v014-teacher-release-check
+          path: ${{ runner.temp }}/qa/output/
+          retention-days: 30
+      - name: Commit only approved audience files to release branch
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = release/v0.14-teacher
+          test "$(git diff --name-only)" = "$(printf 'gallery.html\nindex.html\nresearch.html')"
+          test "$(git ls-files --others --exclude-standard)" = flagella-motion.html
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html gallery.html research.html flagella-motion.html
+          git commit -m 'Prepare approved V0.14 presentation for teacher review'
+          git push origin HEAD:refs/heads/release/v0.14-teacher
