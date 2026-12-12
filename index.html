@@ -18,13 +18,14 @@ nav a[aria-current="page"]{background:#8adbc9;color:#102923;border-color:#8adbc9
 body.presentation header{padding:6px 12px}body.presentation .top,body.presentation .guide{display:none}body.presentation nav{margin-top:0}
 @media(max-width:600px){header{padding:10px 12px}.mark{display:none}.version{font-size:10px}.top{gap:4px}nav{gap:5px;margin-top:8px}nav a,#present{font-size:12px;padding:7px 9px;min-height:36px}#present{margin-left:0}.guide{font-size:11px;margin-top:6px}}
 @media(max-height:480px){.top,.guide{display:none}header{padding:5px 10px}nav{margin:0}}
+#present[hidden]{display:none}
 </style>
 </head>
 <body>
 <header>
 <div class="top">
 <div class="brand"><div class="mark" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 13c-4-7 6-13 10-6s-6 13-9 7 6-10 9-5M14 7c4 1 4-5 8-4M14 8c5 1 5 1 8 3M13 10c6 3 2 6 8 8"/></svg></div><div><div class="kicker">ИСКУССТВО ВЫЖИВАНИЯ</div><h1>Портрет невидимки · <i>H. pylori</i></h1></div></div>
-<span class="version">V0.13 · демонстрационный прототип</span>
+<span class="version">V0.13.1 · демонстрационный прототип</span>
 </div>
 <nav aria-label="Режим экспоната">
 <a id="science" href="research.html" aria-current="page" target="exhibit">Строение и функции</a>
@@ -39,18 +40,42 @@ body.presentation header{padding:6px 12px}body.presentation .top,body.presentati
 (function(){
 "use strict";
 const frame=document.getElementById('exhibit'),science=document.getElementById('science'),art=document.getElementById('art'),guide=document.getElementById('guide'),present=document.getElementById('present'),presentLabel=document.getElementById('presentLabel');
-let active='science';
-function show(mode){
-const isArt=mode==='art',next=isArt?'gallery.html':'research.html';
-if(active!==mode){frame.src=next;active=mode;}
+let pending=null;
+function frameMode(){
+try{
+const actual=new URL(frame.contentWindow.location.href);
+for(const [mode,link] of [['science',science],['art',art]]){
+const target=new URL(link.href);
+if(actual.origin===target.origin&&actual.pathname===target.pathname)return mode;
+}
+}catch(e){/* inaccessible or not yet loaded */}
+return null;
+}
+function renderMode(mode){
+const isArt=mode==='art';
 frame.title=isArt?'Внешний вид и среда Helicobacter pylori':'Строение и функции Helicobacter pylori';
 science.removeAttribute('aria-current');art.removeAttribute('aria-current');
 (isArt?art:science).setAttribute('aria-current','page');
 guide.textContent=isArt?'Художественная реконструкция: портрет бактерии, среда желудка, рендеры и экспорт 3D-модели. Цвета и масштаб окружения условны.':'Научная модель: изучите клеточные слои, структуры и механизмы выживания бактерии.';
 }
+function show(mode){
+if(pending===mode||(!pending&&frameMode()===mode)){renderMode(mode);return;}
+pending=mode;renderMode(mode);
+frame.src=mode==='art'?'gallery.html':'research.html';
+}
 science.addEventListener('click',function(e){e.preventDefault();show('science');});
 art.addEventListener('click',function(e){e.preventDefault();show('art');});
 function setPresentation(on){document.body.classList.toggle('presentation',on);present.setAttribute('aria-pressed',String(on));presentLabel.textContent=on?'Выйти из показа':'Режим показа';}
+function onEscape(e){if(e.key==='Escape'&&!document.fullscreenElement&&document.body.classList.contains('presentation'))setPresentation(false);}
+function syncFrame(){
+pending=null;
+const mode=frameMode();if(mode)renderMode(mode);
+try{
+const doc=frame.contentDocument;
+if(doc){doc.removeEventListener('keydown',onEscape,true);doc.addEventListener('keydown',onEscape,true);}
+}catch(e){/* cross-origin frame: the exit button remains available */}
+}
+frame.addEventListener('load',syncFrame);syncFrame();
 present.hidden=false;
 present.addEventListener('click',async function(){
 if(document.body.classList.contains('presentation')){
@@ -61,7 +86,7 @@ setPresentation(true);
 if(document.documentElement.requestFullscreen){try{await document.documentElement.requestFullscreen();}catch(e){/* compact mode remains available */}}
 });
 document.addEventListener('fullscreenchange',function(){if(!document.fullscreenElement)setPresentation(false);});
-document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!document.fullscreenElement)setPresentation(false);});
+document.addEventListener('keydown',onEscape,true);
 })();
 </script>
 </body>
