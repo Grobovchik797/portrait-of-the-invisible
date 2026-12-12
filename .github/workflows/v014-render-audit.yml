@@ -4,13 +4,14 @@ on:
     branches: [v0.14-stage3-lighting]
     paths:
       - '.github/workflows/v014-render-audit.yml'
-      - 'tools/inspect_gallery_glb.py'
-      - 'tools/check_gallery_browser.cjs'
 permissions:
   contents: read
+concurrency:
+  group: v014-render-audit
+  cancel-in-progress: true
 jobs:
   audit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
