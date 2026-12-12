@@ -1,0 +1,129 @@
+name: RC2 stage 2 visual prototype
+on:
+  push:
+    branches: [v0.14-stage3-lighting]
+    paths: ['.github/workflows/rc2-stage2.yml']
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: v0.14-stage3-lighting
+      - name: Apply guarded visual transformation
+        run: |
+          set -euo pipefail
+          test "$(git hash-object gallery.html)" = 1bb785bd1527f3d5718031e71239e56e6f5f96d6
+          test "$(git rev-parse HEAD:research-data)" = 2aa4c24ce7fb3d543bf3b68669fe94d4c6e5ff4b
+          mkdir -p "$RUNNER_TEMP/rc2"
+          cp gallery.html "$RUNNER_TEMP/rc2/before.html"
+          python3 tools/apply_rc2_stage2.py gallery.html
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re,subprocess
+          p=Path('gallery.html')
+          s=re.search(rb'<script>(.*?)</script>',p.read_bytes(),re.S)[1]
+          t=Path(os.environ['RUNNER_TEMP'])/'rc2-script.js';t.write_bytes(s)
+          assert subprocess.run(['node','--check',str(t)],capture_output=True).returncode==0
+          PY
+      - name: Install browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Render actual comparisons and validate mesh changes
+        run: |
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node <<'JS'
+          const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('node:assert/strict'),{pathToFileURL}=require('url'),crypto=require('crypto');
+          (async()=>{
+            const root=path.join(process.env.RUNNER_TEMP,'rc2');
+            const b=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            const reports=[];
+            try {
+              for(const backend of ['webgl','canvas']){
+                for(const variant of ['before','after']){
+                  const ctx=await b.newContext({viewport:{width:1280,height:920},acceptDownloads:true});
+                  if(backend==='canvas')await ctx.addInitScript(()=>{const o=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){return t==='webgl2'?null:o.call(this,t,...a)}});
+                  const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+                  await page.goto(pathToFileURL(variant==='before'?path.join(root,'before.html'):path.resolve('gallery.html')).href);
+                  await page.waitForFunction(()=>document.querySelector('#status').textContent!=='Загрузка…');
+                  assert.equal(await page.locator('#status').textContent(),backend==='webgl'?'WebGL 2':'Совместимый 3D-режим');
+                  if(variant==='after'){
+                    const audit=await page.evaluate(()=>{
+                      const results=meshes.slice(0,5).map((m,i)=>{
+                        const original=originalMeshes[i];let max=0,finite=true;
+                        for(let k=0;k<m.p.length;k+=3){max=Math.max(max,Math.hypot(m.p[k]-original.p[k],m.p[k+1]-original.p[k+1],m.p[k+2]-original.p[k+2]));finite&&=Number.isFinite(m.n[k])&&Number.isFinite(m.n[k+1])&&Number.isFinite(m.n[k+2])}
+                        return {i,max,finite,indices:m.f===original.f,root:i===0?null:m.p.slice(7440*3,7440*3+3).every((v,k)=>v===original.p[7440*3+k])};
+                      });
+                      return {results,environment:meshes.slice(5).every((m,i)=>m===originalMeshes[i+5])};
+                    });
+                    assert(audit.environment&&audit.results.every(x=>x.finite&&x.indices&&x.max>0&&x.max<.025&&(x.i===0||x.root)));
+                    reports.push({backend,audit});
+                  }
+                  for(const [v,angle,y,p] of [[11,'front',0,0],[11,'side',.85,.22],[12,'habitat',.75,.25]]){
+                    await page.evaluate(({v,y,p,variant})=>{select(v);yaw=y;pitch=p;zoom=variant==='after'&&v===11?1/1.32:1;size();draw();dirty=true},{v,y,p,variant});
+                    await page.waitForTimeout(100);
+                    // Capture same dimensions across variants by clipping canvas image to a fixed-size screenshot in the browser.
+                    await page.locator('#stage').screenshot({path:path.join(root,backend+'-'+variant+'-'+angle+'.png')});
+                  }
+                  if(variant==='after'){
+                    await page.click('#v11');await page.locator('#stage').screenshot({path:path.join(root,backend+'-after-framed.png')});
+                    await page.click('#detail');assert(await page.evaluate(()=>zoom===2&&center.every(x=>x===0)));
+                    await page.locator('#stage').screenshot({path:path.join(root,backend+'-after-detail.png')});
+                    await page.click('#reset');assert(await page.evaluate(()=>zoom===1&&center[0]===1.4));
+                    for(const v of [11,12]){await page.click('#v'+v);const ev=page.waitForEvent('download');await page.click('#download');const dl=await ev;const h=crypto.createHash('sha256').update(fs.readFileSync(await dl.path())).digest('hex');assert.equal(h,v===11?'2a37fa10846f0c9db832f74b1d8503d6e741b2c390a3bfef967dd7dfb3d0a224':'3ccced781937a2ac54d92ab56211575f6bc1d87427ef20ff6609e03d88c3ceb2')}
+                  }
+                  assert.deepEqual(errors,[]);
+                  await ctx.close();
+                }
+              }
+              console.log('RC2_AUDIT='+JSON.stringify(reports));
+              fs.writeFileSync(path.join(root,'audit.json'),JSON.stringify(reports,null,2));
+            }finally{await b.close()}
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          JS
+      - name: Prepare comparisons and preview
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check pillow==11.3.0
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          from PIL import Image,ImageDraw,ImageFont
+          from pathlib import Path
+          import os,base64,io
+          root=Path(os.environ['RUNNER_TEMP'])/'rc2'
+          for backend in ('webgl','canvas'):
+            for angle in ('front','side','habitat'):
+              a=Image.open(root/f'{backend}-before-{angle}.png').convert('RGB')
+              b=Image.open(root/f'{backend}-after-{angle}.png').convert('RGB')
+              for im in (a,b): im.thumbnail((720,420))
+              w=max(a.width,b.width);h=max(a.height,b.height)
+              out=Image.new('RGB',(w,h*2+70),'#0a1119');draw=ImageDraw.Draw(out)
+              draw.text((12,8),'RC1 / BEFORE',fill='white')
+              out.paste(a,(0,28))
+              draw.text((12,h+37),'RC2 / AFTER',fill='white')
+              out.paste(b,(0,h+62))
+              out.save(root/f'comparison-{backend}-{angle}.png')
+              buf=io.BytesIO();out.thumbnail((720,800));out.save(buf,format='JPEG',quality=78)
+              print(f'CONTACT_{backend}_{angle}='+base64.b64encode(buf.getvalue()).decode())
+          PY
+          cp gallery.html "$RUNNER_TEMP/rc2/gallery.html"
+          cp flagella-motion.html "$RUNNER_TEMP/rc2/flagella-motion.html"
+          rm "$RUNNER_TEMP/rc2/before.html"
+      - name: Upload visual evidence and preview
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rc2-stage2-preview
+          path: ${{ runner.temp }}/rc2/
+          retention-days: 30
+      - name: Commit only tested gallery
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only)" = gallery.html
+          test "$(git branch --show-current)" = v0.14-stage3-lighting
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add gallery.html
+          git commit -m 'Apply RC2 stage 2 artistic surface and readable flagella'
+          git push origin HEAD:refs/heads/v0.14-stage3-lighting
