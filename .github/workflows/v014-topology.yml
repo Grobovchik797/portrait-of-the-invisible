@@ -17,7 +17,7 @@ jobs:
       - name: Audit actual tube connectivity and attachment
         run: |
           set -euo pipefail
-          test "$(git hash-object gallery.html)" = 736112fc0d97c1bd90f616fd903dbda49f7d4908
+          test "$(git hash-object gallery.html)" = 1bb785bd1527f3d5718031e71239e56e6f5f96d6
           test "$(git rev-parse HEAD:research-data)" = 2aa4c24ce7fb3d543bf3b68669fe94d4c6e5ff4b
           mkdir -p "$RUNNER_TEMP/topology"
           python3 tools/audit_flagella_topology.py gallery.html "$RUNNER_TEMP/topology/topology.json"
@@ -25,7 +25,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 48987672843 --repo "$GITHUB_REPOSITORY" --name v014-render-audit --dir "$RUNNER_TEMP/visual"
+          gh run download 48989640398 --repo "$GITHUB_REPOSITORY" --name v014-stage4-render --dir "$RUNNER_TEMP/visual"
       - name: Print compact visual contact sheets for review
         run: |
           python3 -m venv "$RUNNER_TEMP/visual-env"
