@@ -25,7 +25,7 @@
 'use strict';
 const play=document.getElementById('play'),reset=document.getElementById('reset'),state=document.getElementById('state'),helix=document.getElementById('helix');
 let active=false,phase=0,raf=0,last=null;
-function render(){let d='';for(let i=0;i<=180;i++){const t=i/180,x=98+406*t,y=145+25*Math.sin(2*Math.PI*7*t-phase);d+=(i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)+' ';}helix.setAttribute('d',d)}
+function render(){let d='';for(let i=0;i<=180;i++){const t=i/180,x=98+406*t,y=145+25*Math.min(1,t*18,(1-t)*18)*Math.sin(2*Math.PI*7*t-phase);d+=(i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)+' ';}helix.setAttribute('d',d)}
 function stop(){active=false;cancelAnimationFrame(raf);raf=0;last=null;play.setAttribute('aria-pressed','false');play.textContent='Запустить вращение';state.textContent='Схема остановлена.'}
 function tick(t){if(!active)return;if(last!==null)phase=(phase+Math.min(50,t-last)*.0025)%(2*Math.PI);last=t;render();raf=requestAnimationFrame(tick)}
 play.addEventListener('click',()=>{if(active){stop();return}active=true;last=null;play.setAttribute('aria-pressed','true');play.textContent='Остановить';state.textContent='Схематическое вращение включено.';raf=requestAnimationFrame(tick)});
