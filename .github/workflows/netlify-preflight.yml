@@ -1,0 +1,76 @@
+name: Netlify package preflight (no deployment)
+on:
+  push:
+    branches: [v0.14-stage3-lighting]
+    paths: ['.github/workflows/netlify-preflight.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify blocked builds and prepare package
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = v0.14-stage3-lighting
+          if env -u PYLORI_RELEASE_APPROVED CONTEXT=production python3 tools/prepare_netlify.py --netlify-build; then exit 1; fi
+          if PYLORI_RELEASE_APPROVED=8fcebd3845df5d978bc90ddd44a572237778c795 CONTEXT=deploy-preview python3 tools/prepare_netlify.py --netlify-build; then exit 1; fi
+          test ! -e netlify-dist
+          python3 tools/prepare_netlify.py
+          python3 tools/prepare_netlify.py
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          c=tomllib.loads(Path('netlify.toml').read_text())
+          assert c['build']['publish']=='netlify-dist' and c['build']['processing']['html']['pretty_urls'] is False
+          assert '--netlify-build' in c['build']['command']
+          print('PREFLIGHT_GATE_PASS')
+          PY
+      - name: Test actual HTTP package and public name
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory netlify-dist > "$RUNNER_TEMP/http.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          python3 - <<'PY'
+          import urllib.request,urllib.error,hashlib, pathlib
+          root=pathlib.Path('netlify-dist')
+          files=sorted(p for p in root.rglob('*') if p.is_file())
+          assert len(files)==12
+          for p in files:
+              with urllib.request.urlopen('http://127.0.0.1:8765/'+p.relative_to(root).as_posix()) as r:
+                  assert r.status==200 and r.read()==p.read_bytes()
+          with urllib.request.urlopen('http://127.0.0.1:8765/') as r:
+              assert r.read()==(root/'index.html').read_bytes()
+          print('HTTP_PACKAGE_PASS=12 exact files + root')
+          try:
+              with urllib.request.urlopen('http://127.0.0.1:8765/PROJECT_STATUS.md'):raise AssertionError('Unexpected public documentation')
+          except urllib.error.HTTPError as e:assert e.code==404
+          print('NO_INTERNAL_DOCS_PASS')
+          try:
+              with urllib.request.urlopen('https://pylori.netlify.app/',timeout=12) as r:
+                  print('NAME_HTTP_STATUS='+str(r.status))
+          except urllib.error.HTTPError as e:
+              print('NAME_HTTP_STATUS='+str(e.code)+'; '+e.read(400).decode('utf-8','replace'))
+          except Exception as e:print('NAME_HTTP_ERROR='+str(e))
+          PY
+      - name: Prepare offline deployment package
+        run: |
+          mkdir -p "$RUNNER_TEMP/preflight"
+          cp -r netlify-dist "$RUNNER_TEMP/preflight/"
+          cp netlify.toml "$RUNNER_TEMP/preflight/"
+          cd "$RUNNER_TEMP/preflight"
+          find netlify-dist -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Store package in GitHub Actions only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: netlify-preflight-package
+          path: ${{ runner.temp }}/preflight/
+          retention-days: 30
