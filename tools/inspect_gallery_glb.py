@@ -54,10 +54,15 @@ def main():
         return [(p['mode'],p['attributes'],p['indices']) for p in m['primitives']]
     old,new=result['OLD'],result['DATA']
     result['first_five_exact_accessor_match']=[signature(a)==signature(b) for a,b in zip(old['meshes'],new['meshes'][:5])]
+    def attr_match(a,b):
+        p,q=a['primitives'][0],b['primitives'][0]
+        return {k:{'bytes':p['attributes'][k]['sha256']==q['attributes'][k]['sha256'],'metadata':p['attributes'][k]==q['attributes'][k]} for k in p['attributes'] if k in q['attributes']} | {'indices':{'bytes':p['indices']['sha256']==q['indices']['sha256'],'metadata':p['indices']==q['indices']}}
+    result['attribute_matches']=[attr_match(a,b) for a,b in zip(old['meshes'],new['meshes'][:5])]
     Path(sys.argv[2]).write_text(json.dumps(result,indent=2,ensure_ascii=False)+'\n')
     # Compact report: all mesh names, first five bounds, exact byte comparisons, node transforms.
     compact={name:{'sha256':result[name]['sha256'],'bytes':result[name]['bytes'],'mesh_count':result[name]['mesh_count'],'names':[m['name'] for m in result[name]['meshes']],'first_five':[{'name':m['name'],'primitives':len(m['primitives']),'vertices':m['primitives'][0]['attributes']['POSITION']['count'],'min':m['primitives'][0]['attributes']['POSITION']['minimum'],'max':m['primitives'][0]['attributes']['POSITION']['maximum'],'indices':m['primitives'][0]['indices']['count']} for m in result[name]['meshes'][:5]],'mesh_nodes':[n for n in result[name]['nodes'] if n.get('mesh',99)<5]} for name in ('OLD','DATA')}
     compact['first_five_exact_accessor_match']=result['first_five_exact_accessor_match']
+    compact['attribute_matches']=result['attribute_matches']
     print('GLB_SUMMARY='+json.dumps(compact,ensure_ascii=False,separators=(',',':')))
 
 if __name__=='__main__':
