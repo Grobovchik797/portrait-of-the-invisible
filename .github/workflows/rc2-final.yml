@@ -1,0 +1,42 @@
+name: RC2 final acceptance regression
+on:
+  push:
+    branches: [v0.14-stage3-lighting]
+    paths: ['.github/workflows/rc2-final.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify release candidate source and build standalone
+        run: |
+          set -euo pipefail
+          test "$(git hash-object gallery.html)" = 6d0f39b95c89aa3703131fd650d4267aa0d1c18b
+          test "$(git rev-parse HEAD:research-data)" = 2aa4c24ce7fb3d543bf3b68669fe94d4c6e5ff4b
+          test "$(git hash-object research.html)" = 0f7a20d245397d585e8add19a91926864e10b21b
+          mkdir -p "$RUNNER_TEMP/rc2-final"
+          python3 tools/build_rc2_final_preview.py "$RUNNER_TEMP/rc2-final/portrait-v014-rc2-final.html"
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Full HTTP and standalone regression
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/http.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/index.html >/dev/null && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tools/check_rc2_final.cjs "$RUNNER_TEMP/rc2-final"
+      - name: Upload diagnostics and candidate
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rc2-final-candidate
+          path: ${{ runner.temp }}/rc2-final/
+          retention-days: 30
