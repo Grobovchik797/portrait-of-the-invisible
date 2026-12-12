@@ -1,0 +1,55 @@
+name: V0.14 RC1 integration and preview
+on:
+  push:
+    branches: [v0.14-stage3-lighting]
+    paths: ['.github/workflows/v014-rc1.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate assets and package offline HTTP preview
+        run: |
+          set -euo pipefail
+          test "$(git hash-object gallery.html)" = 1bb785bd1527f3d5718031e71239e56e6f5f96d6
+          test "$(git rev-parse HEAD:research-data)" = 2aa4c24ce7fb3d543bf3b68669fe94d4c6e5ff4b
+          test "$(git hash-object research.html)" = 0f7a20d245397d585e8add19a91926864e10b21b
+          mkdir -p "$RUNNER_TEMP/rc1-report" "$RUNNER_TEMP/rc1-preview"
+          python3 tools/inspect_gallery_glb.py gallery.html "$RUNNER_TEMP/rc1-report/glb.json"
+          cp index.html research.html gallery.html flagella-motion.html README.md "$RUNNER_TEMP/rc1-preview/"
+          cp -r research-data "$RUNNER_TEMP/rc1-preview/"
+          git rev-parse HEAD > "$RUNNER_TEMP/rc1-preview/BUILD.txt"
+          cd "$RUNNER_TEMP/rc1-preview"
+          sha256sum index.html research.html gallery.html flagella-motion.html research-data/* > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Install isolated Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/gallery-browser" --no-package-lock --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/gallery-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run integrated browser regression
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/rc1-preview" > "$RUNNER_TEMP/http.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/index.html >/dev/null && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/gallery-browser/node_modules" node tools/check_exhibit_integration.cjs "$RUNNER_TEMP/rc1-report" http://127.0.0.1:8765
+      - name: Upload integration report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v014-rc1-integration
+          path: ${{ runner.temp }}/rc1-report/
+          retention-days: 14
+      - name: Upload user preview only after successful tests
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: portrait-of-the-invisible-v014-rc1
+          path: ${{ runner.temp }}/rc1-preview/
+          retention-days: 30
