@@ -1,4 +1,4 @@
-name: RC2 stage 4 interface and contact regression
+name: RC2 stage 4 mobile polish and corrected screenshots
 on:
   push:
     branches: [v0.14-stage3-lighting]
@@ -8,103 +8,126 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: v0.14-stage3-lighting
-      - name: Apply guarded patch and preserve baseline
+      - name: Apply CSS-only polish and preserve known source
         run: |
           set -euo pipefail
-          test "$(git hash-object gallery.html)" = 5cb427bfbde9cbc0fb93844c4d2d4051725d0b00
-          test "$(git hash-object index.html)" = fa8beb6f8a212b24e719c9acbda26d6286813247
+          test "$(git hash-object gallery.html)" = 70c325d133cc8b9d4d353a5ebd4d7a8810ea8f3e
+          test "$(git hash-object index.html)" = 3812a1dd7e2fc93991ac99dc886a197603fac002
           test "$(git rev-parse HEAD:research-data)" = 2aa4c24ce7fb3d543bf3b68669fe94d4c6e5ff4b
-          test "$(git hash-object research.html)" = 0f7a20d245397d585e8add19a91926864e10b21b
-          mkdir -p "$RUNNER_TEMP/rc2-ui" "$RUNNER_TEMP/site/before" "$RUNNER_TEMP/site/after"
-          cp index.html gallery.html research.html flagella-motion.html "$RUNNER_TEMP/site/before/"
+          mkdir -p "$RUNNER_TEMP/rc2-final" "$RUNNER_TEMP/site/before" "$RUNNER_TEMP/site/after"
+          git fetch --depth=1 origin 6880709e9508bb7c740f3ab88dd3dd23b7484b5d
+          for name in index.html gallery.html; do git show FETCH_HEAD:"$name" > "$RUNNER_TEMP/site/before/$name"; done
+          cp research.html flagella-motion.html "$RUNNER_TEMP/site/before/"
           cp -r research-data "$RUNNER_TEMP/site/before/"
-          python3 tools/apply_rc2_stage4.py
+          python3 tools/polish_rc2_stage4_mobile.py
           cp index.html gallery.html research.html flagella-motion.html "$RUNNER_TEMP/site/after/"
           cp -r research-data "$RUNNER_TEMP/site/after/"
-          python3 - <<'PY'
-          from pathlib import Path
-          import os,re,subprocess
-          for name in ('index.html','gallery.html'):
-              scripts=re.findall(rb'<script>(.*?)</script>',Path(name).read_bytes(),re.S)
-              assert scripts
-              for i,s in enumerate(scripts):
-                  p=Path(os.environ['RUNNER_TEMP'])/f'{name}-{i}.js';p.write_bytes(s)
-                  check=subprocess.run(['node','--check',str(p)],capture_output=True)
-                  assert check.returncode==0,f'Invalid JavaScript {name}'
-          PY
-          python3 tools/build_rc2_stage4_preview.py "$RUNNER_TEMP/rc2-ui/portrait-v014-rc2-stage4.html"
-      - name: Verify flagellar contacts and preserved geometry
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check numpy==2.2.6 scipy==1.15.3 pillow==11.3.0
-          node tools/extract_rc2_flagella.cjs "$RUNNER_TEMP/site/before/gallery.html" "$RUNNER_TEMP/before-geometry.json"
-          node tools/extract_rc2_flagella.cjs gallery.html "$RUNNER_TEMP/after-geometry.json"
-          for variant in before after; do
-            "$RUNNER_TEMP/venv/bin/python" tools/audit_rc2_contacts.py "$RUNNER_TEMP/$variant-geometry.json" "$RUNNER_TEMP/rc2-ui/contacts-$variant.json"
-          done
-          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
-          import json,os
-          from pathlib import Path
-          root=Path(os.environ['RUNNER_TEMP'])
-          a=json.loads((root/'before-geometry.json').read_text());b=json.loads((root/'after-geometry.json').read_text())
-          for old,new in zip(a,b):
-              for m,n in zip(old,new):
-                  assert m['p'][:864]==n['p'][:864] and m['p'][22320:22323]==n['p'][22320:22323]
-                  assert m['f']==n['f']
-          for variant,expected in [('before',202),('after',0)]:
-              r=json.loads((root/'rc2-ui'/f'contacts-{variant}.json').read_text())
-              assert len(r)==13 and all(x['contacts']==expected for x in r), (variant,[x['contacts'] for x in r])
-          print('CONTACT_GATE=202 to 0 at all 13 sampled states; unchanged first 12 rings and proximal poles')
-          PY
+          python3 tools/build_rc2_stage4_preview.py "$RUNNER_TEMP/rc2-final/portrait-v014-rc2-stage4.html"
       - name: Install Chromium
         run: |
           npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock --ignore-scripts playwright@1.51.1
           "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Browser regression and actual screenshots
+      - name: Capture fully loaded before-after and verify mobile actions
         run: |
           set -euo pipefail
           python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > "$RUNNER_TEMP/http.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/after/index.html >/dev/null && break; sleep 1; done
-          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tools/check_rc2_stage4.cjs "$RUNNER_TEMP/rc2-ui"
-      - name: Build comparison images
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node <<'JS'
+          const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('node:assert/strict'),{pathToFileURL}=require('url');
+          (async()=>{
+            const root=path.join(process.env.RUNNER_TEMP,'rc2-final'),base='http://127.0.0.1:8765';
+            const b=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            const reports=[];
+            try {
+              for(const viewport of [{width:1280,height:920},{width:390,height:844},{width:844,height:390}]){
+                const label=viewport.width+'x'+viewport.height,ctx=await b.newContext({viewport,deviceScaleFactor:1,hasTouch:viewport.width!==1280});
+                const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+                for(const variant of ['before','after']){
+                  await page.goto(base+'/'+variant+'/index.html');await page.click('#art');
+                  const f=page.frameLocator('#exhibit');await f.locator('#status').filter({hasText:'WebGL 2'}).waitFor({state:'attached'});
+                  await f.locator('#overlay').filter({hasText:'ИНТЕРАКТИВНАЯ 3D-МОДЕЛЬ'}).waitFor();
+                  await f.locator('#canvas').evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+                  await page.screenshot({path:path.join(root,'shell-'+variant+'-'+label+'.png')});
+                  if(variant==='after'){
+                    const button=await f.locator('#flagPlay').boundingBox();
+                    const inside=await f.locator('body').evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth}));
+                    assert(inside.w===inside.scroll);
+                    assert(button&&button.y+button.height<=viewport.height+1,JSON.stringify({label,button}));
+                    if(viewport.width!==1280){
+                      await f.locator('#flagPlay').tap();await f.locator('#flagPlay[aria-pressed=true]').waitFor();await f.locator('#flagReset').tap();
+                      if(viewport.width===390){
+                        const canvas=await f.locator('#canvas').boundingBox(),fr=page.frames().find(x=>x!==page.mainFrame());
+                        const x=canvas.x+canvas.width*.45,y=canvas.y+canvas.height*.45;
+                        const before=await fr.evaluate(()=>yaw);
+                        const cdp=await ctx.newCDPSession(page);
+                        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+                        await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+45,y:y+8}]});
+                        await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+                        await fr.waitForFunction(old=>Math.abs(yaw-old)>.05,before);
+                        await cdp.detach();
+                      }
+                    }
+                    reports.push({viewport:label,primaryVisible:true,button,overflow:false,touch:viewport.width!==1280,touchDrag:viewport.width===390});
+                  }
+                  await page.goto(base+'/'+variant+'/gallery.html');
+                  await page.locator('#status').filter({hasText:'WebGL 2'}).waitFor({state:'attached'});
+                  await page.locator('#canvas').evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+                  await page.screenshot({path:path.join(root,'gallery-'+variant+'-'+label+'.png'),fullPage:true});
+                }
+                assert.deepEqual(errors,[]);await ctx.close();
+              }
+              const page=await b.newPage({viewport:{width:1280,height:920}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+              await page.goto(pathToFileURL(path.join(root,'portrait-v014-rc2-stage4.html')).href);
+              const f=page.frameLocator('#exhibit');
+              await f.locator('#flagPlay:not([disabled])').waitFor();
+              await f.locator('#flagPlay').click();await f.locator('#flagPlay[aria-pressed=true]').waitFor();await f.locator('#flagReset').click();
+              await page.click('#science');await f.locator('#view').waitFor();await page.click('#art');await f.locator('#flagPlay:not([disabled])').waitFor();
+              assert.deepEqual(errors,[]);reports.push({standalone:true});
+              console.log('RC2_MOBILE_POLISH='+JSON.stringify(reports));
+              fs.writeFileSync(path.join(root,'mobile-audit.json'),JSON.stringify(reports,null,2));
+            }finally{await b.close()}
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          JS
+      - name: Compose actual screenshot comparisons
         run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check pillow==11.3.0
           "$RUNNER_TEMP/venv/bin/python" - <<'PY'
           from PIL import Image,ImageDraw,ImageFont
           from pathlib import Path
           import os
-          root=Path(os.environ['RUNNER_TEMP'])/'rc2-ui'
+          root=Path(os.environ['RUNNER_TEMP'])/'rc2-final'
           font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',22)
-          for label in ('1280x920','390x844','844x390'):
-              a=Image.open(root/f'shell-before-{label}.png').convert('RGB');b=Image.open(root/f'shell-after-{label}.png').convert('RGB')
-              w,h=a.size;assert b.size==(w,h)
+          for mode,label in [('shell','1280x920'),('shell','390x844'),('gallery','844x390')]:
+              a=Image.open(root/f'{mode}-before-{label}.png').convert('RGB');b=Image.open(root/f'{mode}-after-{label}.png').convert('RGB')
+              w=max(a.width,b.width);h=max(a.height,b.height)
               out=Image.new('RGB',(2*w,h+42),'#0a1119');draw=ImageDraw.Draw(out)
               draw.text((10,7),'До · этап 3',font=font,fill='white')
               draw.text((w+10,7),'После · этап 4',font=font,fill='white')
               out.paste(a,(0,42));out.paste(b,(w,42));out.save(root/f'comparison-{label}.png')
           PY
-          cp gallery.html index.html "$RUNNER_TEMP/rc2-ui/"
-      - name: Upload diagnostics
+          cp gallery.html index.html "$RUNNER_TEMP/rc2-final/"
+      - name: Upload final preview and corrected screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: rc2-stage4-ui
-          path: ${{ runner.temp }}/rc2-ui/
+          name: rc2-stage4-final
+          path: ${{ runner.temp }}/rc2-final/
           retention-days: 30
-      - name: Commit only tested gallery and index
+      - name: Commit only tested CSS
         run: |
           set -euo pipefail
-          test "$(git diff --name-only)" = "$(printf 'gallery.html\nindex.html')"
+          test "$(git diff --name-only)" = gallery.html
           test "$(git branch --show-current)" = v0.14-stage3-lighting
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add gallery.html index.html
-          git commit -m 'Apply RC2 stage 4 interface, motion optimization and contact correction'
+          git add gallery.html
+          git commit -m 'Keep primary motion action visible on mobile'
           git push origin HEAD:refs/heads/v0.14-stage3-lighting
