@@ -1,4 +1,4 @@
-name: RC2 stage 2 visual prototype
+name: RC2 stage 2 visual prototype retest
 on:
   push:
     branches: [v0.14-stage3-lighting]
@@ -63,7 +63,7 @@ jobs:
                     reports.push({backend,audit});
                   }
                   for(const [v,angle,y,p] of [[11,'front',0,0],[11,'side',.85,.22],[12,'habitat',.75,.25]]){
-                    await page.evaluate(({v,y,p,variant})=>{select(v);yaw=y;pitch=p;zoom=variant==='after'&&v===11?1/1.32:1;size();draw();dirty=true},{v,y,p,variant});
+                    await page.evaluate(({v,y,p,variant})=>{stage.style.height='534px';select(v);yaw=y;pitch=p;zoom=variant==='after'&&v===11?1/1.32:1;size();draw();dirty=true},{v,y,p,variant});
                     await page.waitForTimeout(100);
                     // Capture same dimensions across variants by clipping canvas image to a fixed-size screenshot in the browser.
                     await page.locator('#stage').screenshot({path:path.join(root,backend+'-'+variant+'-'+angle+'.png')});
