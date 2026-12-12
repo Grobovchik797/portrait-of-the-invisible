@@ -1,0 +1,113 @@
+name: RC2 stage 3 direct flagellar motion
+on:
+  push:
+    branches: [v0.14-stage3-lighting]
+    paths: ['.github/workflows/rc2-stage3.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: v0.14-stage3-lighting
+      - name: Apply guarded patch
+        run: |
+          set -euo pipefail
+          test "$(git hash-object gallery.html)" = 96f5b599197010a532ad1da1491d3c531549c556
+          test "$(git rev-parse HEAD:research-data)" = 2aa4c24ce7fb3d543bf3b68669fe94d4c6e5ff4b
+          test "$(git hash-object research.html)" = 0f7a20d245397d585e8add19a91926864e10b21b
+          mkdir -p "$RUNNER_TEMP/rc2-motion"
+          python3 tools/apply_rc2_stage3.py gallery.html
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re,subprocess
+          p=Path('gallery.html')
+          s=re.search(rb'<script>(.*?)</script>',p.read_bytes(),re.S)[1]
+          t=Path(os.environ['RUNNER_TEMP'])/'rc2-script.js';t.write_bytes(s)
+          assert subprocess.run(['node','--check',str(t)],capture_output=True).returncode==0
+          PY
+      - name: Install browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify animation and capture actual phases
+        run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tools/check_rc2_flagella.cjs "$RUNNER_TEMP/rc2-motion"
+      - name: Build and verify standalone preview
+        run: |
+          python3 tools/build_rc2_stage3_preview.py "$RUNNER_TEMP/rc2-motion/portrait-v014-rc2-stage3.html"
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node <<'JS'
+          const {chromium}=require('playwright'),path=require('path'),assert=require('node:assert/strict'),{pathToFileURL}=require('url');
+          (async()=>{
+            const b=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            try {
+              const page=await b.newPage({viewport:{width:1280,height:920}}),errors=[];
+              page.on('pageerror',e=>errors.push(e.message));
+              await page.goto(pathToFileURL(path.join(process.env.RUNNER_TEMP,'rc2-motion','portrait-v014-rc2-stage3.html')).href);
+              const f=page.frameLocator('#exhibit');
+              await f.locator('#flagPlay:not([disabled])').waitFor();
+              await f.locator('#flagPlay').click();
+              await f.locator('#flagPlay[aria-pressed=true]').waitFor();
+              await f.locator('#flagReset').click();
+              await f.locator('#flagPlay[aria-pressed=false]').waitFor();
+              await page.click('[data-mode=science]');
+              await f.locator('#view').waitFor();
+              await page.click('[data-mode=motion]');
+              await f.locator('#play').waitFor();
+              await f.locator('a[href="gallery.html"]').click();
+              await f.locator('#flagPlay:not([disabled])').waitFor();
+              assert.deepEqual(errors,[]);
+              console.log('STANDALONE_PASS=art motion; reset; science; schematic; bridge return');
+            }finally{await b.close()}
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          JS
+      - name: Create contact sheets from real screenshots
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check pillow==11.3.0
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          from PIL import Image,ImageDraw,ImageChops,ImageStat
+          from pathlib import Path
+          import os,json
+          root=Path(os.environ['RUNNER_TEMP'])/'rc2-motion'
+          metrics={}
+          for backend in ('webgl','canvas'):
+            for view in ('portrait','side','habitat'):
+              frames=[Image.open(root/f'{backend}-{view}-{phase}.png').convert('RGB') for phase in ('rest','0','90','180','270')]
+              diff=ImageChops.difference(frames[1],frames[3])
+              metrics[f'{backend}-{view}']=sum(ImageStat.Stat(diff).mean)/3
+              assert diff.getbbox(), 'No visual movement'
+              # Two phases per row with an undistorted shared camera.
+              small=[]
+              for im in frames[1:]:
+                im.thumbnail((730,340));small.append(im)
+              w,h=small[0].size
+              out=Image.new('RGB',(2*w,2*(h+32)+48),'#0a1119');draw=ImageDraw.Draw(out)
+              draw.text((12,12),f'{backend.upper()} / {view.upper()} - actual rendered frames',fill='white')
+              for i,(im,phase) in enumerate(zip(small,('0','90','180','270'))):
+                x=(i%2)*w;y=48+(i//2)*(h+32)
+                draw.text((x+12,y+6),f'Phase {phase} degrees',fill='white')
+                out.paste(im,(x,y+32))
+              out.save(root/f'phases-{backend}-{view}.png')
+          (root/'pixel-difference.json').write_text(json.dumps(metrics,indent=2))
+          print('RC2_PHASE_PIXEL_DIFF='+json.dumps(metrics))
+          PY
+          cp gallery.html "$RUNNER_TEMP/rc2-motion/gallery.html"
+      - name: Upload tested preview and evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rc2-stage3-motion
+          path: ${{ runner.temp }}/rc2-motion/
+          retention-days: 30
+      - name: Commit only tested gallery
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only)" = gallery.html
+          test "$(git branch --show-current)" = v0.14-stage3-lighting
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add gallery.html
+          git commit -m 'Apply RC2 stage 3 reversible flagellar motion'
+          git push origin HEAD:refs/heads/v0.14-stage3-lighting
