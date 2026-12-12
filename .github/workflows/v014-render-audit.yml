@@ -1,0 +1,43 @@
+name: V0.14 stage 3 render and GLB audit
+on:
+  push:
+    branches: [v0.14-stage3-lighting]
+    paths:
+      - '.github/workflows/v014-render-audit.yml'
+      - 'tools/inspect_gallery_glb.py'
+      - 'tools/check_gallery_browser.cjs'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify immutable assets and inspect GLB
+        run: |
+          set -euo pipefail
+          test "$(git hash-object gallery.html)" = 736112fc0d97c1bd90f616fd903dbda49f7d4908
+          test "$(git rev-parse HEAD:research-data)" = 2aa4c24ce7fb3d543bf3b68669fe94d4c6e5ff4b
+          mkdir -p "$RUNNER_TEMP/gallery-audit"
+          python3 tools/inspect_gallery_glb.py gallery.html "$RUNNER_TEMP/gallery-audit/glb.json"
+          git fetch --depth=1 origin ea8d91fcc099cbe29d29d8432a13fcbf1b713d00
+          git show FETCH_HEAD:gallery.html > "$RUNNER_TEMP/before-gallery.html"
+          test "$(git hash-object "$RUNNER_TEMP/before-gallery.html")" = eb1b4df29ea0ab7453f34defecc541b37588ef41
+      - name: Install isolated browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/gallery-browser" --no-package-lock --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/gallery-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Render both engines and verify downloads
+        run: |
+          NODE_PATH="$RUNNER_TEMP/gallery-browser/node_modules" node tools/check_gallery_browser.cjs "$RUNNER_TEMP/gallery-audit" "$RUNNER_TEMP/before-gallery.html"
+      - name: Preserve compact reports and comparison screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v014-render-audit
+          path: ${{ runner.temp }}/gallery-audit/
+          retention-days: 14
+          if-no-files-found: warn
