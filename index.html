@@ -18,28 +18,28 @@ nav a[aria-current="page"]{background:#8adbc9;color:#102923;border-color:#8adbc9
 body.presentation header{padding:6px 12px}body.presentation .top,body.presentation .guide{display:none}body.presentation nav{margin-top:0}
 @media(max-width:600px){header{padding:10px 12px}.mark{display:none}.version{font-size:10px}.top{gap:4px}nav{gap:5px;margin-top:8px}nav a,#present{font-size:12px;padding:7px 9px;min-height:36px}#present{margin-left:0}.guide{font-size:11px;margin-top:6px}}
 @media(max-height:480px){.top,.guide{display:none}header{padding:5px 10px}nav{margin:0}}
-#present[hidden]{display:none}
+#present[hidden],#compact[hidden]{display:none}#compact{border:1px solid #37545a;background:#17282d;color:#d0e4e0;border-radius:8px;padding:8px 13px;min-height:40px}#compact[aria-pressed=true]{border-color:#8adbc9;color:#8adbc9}#screenStatus{margin:0;color:#edca95;font-size:12px}#screenStatus:not(:empty){margin-top:6px}nav a{min-width:0}@media(max-width:600px){nav a,#present,#compact{min-height:44px;font-size:12px;padding:6px 9px}#present{margin-left:0}.guide{display:none}}
 </style>
 </head>
 <body>
 <header>
 <div class="top">
 <div class="brand"><div class="mark" aria-hidden="true"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 13c-4-7 6-13 10-6s-6 13-9 7 6-10 9-5M14 7c4 1 4-5 8-4M14 8c5 1 5 1 8 3M13 10c6 3 2 6 8 8"/></svg></div><div><div class="kicker">ИСКУССТВО ВЫЖИВАНИЯ</div><h1>Портрет невидимки · <i>H. pylori</i></h1></div></div>
-<span class="version">V0.14-rc1 · предварительная сборка</span>
+<span class="version">V0.14-RC2 · предпросмотр</span>
 </div>
 <nav aria-label="Режим экспоната">
-<a id="science" href="research.html" aria-current="page" target="exhibit">Строение и функции</a>
-<a id="art" href="gallery.html" target="exhibit">Внешний вид и среда</a>
-<button id="present" type="button" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span id="presentLabel">Режим показа</span></button>
+<a id="science" href="research.html" target="exhibit">Научная модель</a>
+<a id="art" href="gallery.html" aria-current="page" target="exhibit">3D-галерея</a>
+<button id="present" type="button" aria-pressed="false" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span id="presentLabel">Полный экран</span></button><button id="compact" type="button" aria-pressed="false" hidden>Скрыть шапку</button>
 </nav>
-<p class="guide" id="guide" aria-live="polite">Научная модель: изучите клеточные слои, структуры и механизмы выживания бактерии.</p>
+<p class="guide" id="guide" aria-live="polite">Галерея: включите движение жгутиков и рассмотрите поверхность бактерии.</p><p id="screenStatus" class="screenStatus" role="status"></p>
 </header>
-<main class="workspace" aria-label="Интерактивный экспонат"><iframe id="exhibit" name="exhibit" src="research.html" title="Строение и функции Helicobacter pylori" allowfullscreen></iframe></main>
+<main class="workspace" aria-label="Интерактивный экспонат"><iframe id="exhibit" name="exhibit" src="gallery.html" title="Художественная модель Helicobacter pylori" allowfullscreen></iframe></main>
 <noscript><p class="fallback">Для интерактивных моделей требуется JavaScript. <a href="research.html">Научная модель</a> · <a href="gallery.html">Художественная модель</a>.</p></noscript>
 <script>
 (function(){
 "use strict";
-const frame=document.getElementById('exhibit'),science=document.getElementById('science'),art=document.getElementById('art'),guide=document.getElementById('guide'),present=document.getElementById('present'),presentLabel=document.getElementById('presentLabel');
+const frame=document.getElementById('exhibit'),science=document.getElementById('science'),art=document.getElementById('art'),guide=document.getElementById('guide'),present=document.getElementById('present'),presentLabel=document.getElementById('presentLabel'),compact=document.getElementById('compact'),screenStatus=document.getElementById('screenStatus');
 let pending=null;
 function frameMode(){
 try{
@@ -56,7 +56,7 @@ const isArt=mode==='art';
 frame.title=isArt?'Внешний вид и среда Helicobacter pylori':'Строение и функции Helicobacter pylori';
 science.removeAttribute('aria-current');art.removeAttribute('aria-current');
 (isArt?art:science).setAttribute('aria-current','page');
-guide.textContent=isArt?'Художественная реконструкция: портрет бактерии, среда желудка, рендеры и экспорт 3D-модели. Цвета и масштаб окружения условны.':'Научная модель: изучите клеточные слои, структуры и механизмы выживания бактерии.';
+guide.textContent=isArt?'Галерея: включите движение жгутиков и рассмотрите поверхность бактерии. Художественные детали условны.':'Научная модель: изучите клеточные слои, структуры и механизмы выживания бактерии.';
 }
 function show(mode){
 if(pending===mode||(!pending&&frameMode()===mode)){renderMode(mode);return;}
@@ -65,7 +65,7 @@ frame.src=mode==='art'?'gallery.html':'research.html';
 }
 science.addEventListener('click',function(e){e.preventDefault();show('science');});
 art.addEventListener('click',function(e){e.preventDefault();show('art');});
-function setPresentation(on){document.body.classList.toggle('presentation',on);present.setAttribute('aria-pressed',String(on));presentLabel.textContent=on?'Выйти из показа':'Режим показа';}
+function setPresentation(on){document.body.classList.toggle('presentation',on);compact.setAttribute('aria-pressed',String(on));compact.textContent=on?'Вернуть шапку':'Скрыть шапку';}
 function onEscape(e){if(e.key==='Escape'&&!document.fullscreenElement&&document.body.classList.contains('presentation'))setPresentation(false);}
 function syncFrame(){
 pending=null;
@@ -76,16 +76,14 @@ if(doc){doc.removeEventListener('keydown',onEscape,true);doc.addEventListener('k
 }catch(e){/* cross-origin frame: the exit button remains available */}
 }
 frame.addEventListener('load',syncFrame);syncFrame();
-present.hidden=false;
+present.hidden=false;compact.hidden=false;
+compact.addEventListener('click',()=>setPresentation(!document.body.classList.contains('presentation')));
+function syncFullscreen(){const on=!!document.fullscreenElement;present.setAttribute('aria-pressed',String(on));presentLabel.textContent=on?'Выйти из полного экрана':'Полный экран';}
 present.addEventListener('click',async function(){
-if(document.body.classList.contains('presentation')){
-if(document.fullscreenElement&&document.exitFullscreen){try{await document.exitFullscreen();}catch(e){return;}}
-setPresentation(false);return;
-}
-setPresentation(true);
-if(document.documentElement.requestFullscreen){try{await document.documentElement.requestFullscreen();}catch(e){/* compact mode remains available */}}
+try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else throw Error('unsupported');screenStatus.textContent='';}
+catch(e){screenStatus.textContent='Браузер не разрешил полный экран. Можно отдельно скрыть шапку.';}syncFullscreen();
 });
-document.addEventListener('fullscreenchange',function(){if(!document.fullscreenElement)setPresentation(false);});
+document.addEventListener('fullscreenchange',syncFullscreen);
 document.addEventListener('keydown',onEscape,true);
 })();
 </script>
