@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Как вращается жгутик · Портрет невидимки</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#0a1119;color:#eaf3f3;font:16px/1.6 system-ui,sans-serif}main{max-width:850px;margin:auto;padding:24px}a{color:#8ce3d6}h1{line-height:1.15;font-size:clamp(26px,5vw,42px)}.tag{color:#8ce3d6;font-size:12px;letter-spacing:.08em}svg{display:block;width:100%;height:auto;background:#13232d;border:1px solid #36535b;border-radius:14px}button{font:inherit;color:#eaf3f3;background:#19343c;border:1px solid #629f9b;border-radius:8px;padding:10px 16px;cursor:pointer}button:focus-visible,a:focus-visible{outline:2px solid #efba79;outline-offset:4px}.controls{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.note{color:#b9c9cd}svg text{font-family:system-ui,sans-serif;fill:#dcebea;font-size:13px}</style></head>
+<body><main><a href="gallery.html">← Вернуться в галерею</a><p class="tag">МИКРОБИОЛОГИЯ / УЧЕБНАЯ СХЕМА</p><h1>Вращение внутреннего филамента</h1>
+<p>У Helicobacter pylori жгутики имеют мембранную оболочку. На схеме показан условный локальный участок жгутика: вращательное движение филамента относительно оболочки, связанной с наружной мембраной.</p>
+<svg viewBox="0 0 560 290" role="img" aria-labelledby="title desc">
+<title id="title">Условная схема вращения филамента</title><desc id="desc">Неподвижная мембранная оболочка, внутри которой показана вращающаяся условная спираль. Основание слева.</desc>
+<rect x="24" y="65" width="70" height="160" rx="34" fill="#347a70" stroke="#79c4b6" stroke-width="2"/>
+<rect x="76" y="100" width="445" height="90" rx="45" fill="#83d4c4" fill-opacity=".08" stroke="#73b5ad" stroke-width="2"/>
+<path d="M80 145H509" stroke="#7a969c" stroke-dasharray="5 5" opacity=".75"/>
+<circle cx="86" cy="145" r="11" fill="#d9b277" stroke="#ffe0ae"/>
+<g id="filament"><path id="helix" d="M98 145 Q112 115 127 145 T156 145 T185 145 T214 145 T243 145 T272 145 T301 145 T330 145 T359 145 T388 145 T417 145 T446 145 T475 145 T504 145" fill="none" stroke="#e5bd80" stroke-width="4" stroke-linecap="round"/></g>
+<path d="M65 65V39H20" fill="none" stroke="#89a9ae"/><text x="20" y="29">Основание</text>
+<path d="M330 100V69H403" fill="none" stroke="#89a9ae"/><text x="318" y="58">Мембранная оболочка</text>
+<path d="M273 166V228H362" fill="none" stroke="#89a9ae"/><text x="235" y="249">Внутренний филамент</text>
+<text x="20" y="274" style="font-size:11px">Локальная условная схема · не в масштабе</text>
+</svg>
+<div class="controls"><button id="play" type="button" aria-pressed="false">Запустить вращение</button><button id="reset" type="button">Сбросить</button></div>
+<p class="note" id="state" role="status">Схема остановлена.</p>
+<p class="note">Скорость, размеры и траектория условны. Спираль служит визуальным обозначением вращения, а не измеренной формой отдельного филамента. Это не симуляция движения всей бактерии. Трёхмерная модель и скачиваемые GLB остаются статическими.</p>
+<p class="note">Научная основа: <a href="https://doi.org/10.1093/pnasnexus/pgag011">Assembly and glycosylation of Helicobacter pylori sheathed flagella, PNAS Nexus (2026)</a>.</p>
+<noscript>Для запуска схемы необходим JavaScript. Статический рисунок доступен без него.</noscript>
+<script>
+'use strict';
+const play=document.getElementById('play'),reset=document.getElementById('reset'),state=document.getElementById('state'),helix=document.getElementById('helix');
+let active=false,phase=0,raf=0,last=null;
+function render(){let d='';for(let i=0;i<=180;i++){const t=i/180,x=98+406*t,y=145+25*Math.sin(2*Math.PI*7*t-phase);d+=(i?'L':'M')+x.toFixed(2)+' '+y.toFixed(2)+' ';}helix.setAttribute('d',d)}
+function stop(){active=false;cancelAnimationFrame(raf);raf=0;last=null;play.setAttribute('aria-pressed','false');play.textContent='Запустить вращение';state.textContent='Схема остановлена.'}
+function tick(t){if(!active)return;if(last!==null)phase=(phase+Math.min(50,t-last)*.0025)%(2*Math.PI);last=t;render();raf=requestAnimationFrame(tick)}
+play.addEventListener('click',()=>{if(active){stop();return}active=true;last=null;play.setAttribute('aria-pressed','true');play.textContent='Остановить';state.textContent='Схематическое вращение включено.';raf=requestAnimationFrame(tick)});
+reset.addEventListener('click',()=>{stop();phase=0;render()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});window.addEventListener('pagehide',stop);
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');reduced.addEventListener?.('change',e=>{if(e.matches)stop()});render();
+</script></main></body></html>
