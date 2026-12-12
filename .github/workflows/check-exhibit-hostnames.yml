@@ -1,0 +1,35 @@
+name: Check proposed exhibit hostnames (read only)
+on:
+  push:
+    branches: [v0.14-stage3-lighting]
+    paths: ['.github/workflows/check-exhibit-hostnames.yml']
+permissions:
+  contents: read
+jobs:
+  dns:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check Netlify public responses and DNS controls
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.error, urllib.parse, concurrent.futures
+          names=['pylori.netlify.app','pylori-art.netlify.app','pylori-exhibit.netlify.app','portrait-pylori.netlify.app','pylori-portrait.netlify.app','check-unassigned-exhibit-6b16e01a9.netlify.app','pylori.pages.dev','pylori-art.pages.dev','docs-preview1-796d3420.pages.dev','www.cloudflare.com']
+          def check(n):
+              result={'name':n}
+              try:
+                  req=urllib.request.Request('https://dns.google/resolve?'+urllib.parse.urlencode({'name':n,'type':'A'}),headers={'Accept':'application/dns-json'})
+                  with urllib.request.urlopen(req,timeout=12) as r:
+                      v=json.load(r);result['dns_status']=v.get('Status');result['answers']=[a['data'] for a in v.get('Answer',[])]
+              except Exception as e:result['dns_error']=str(e)
+              try:
+                  req=urllib.request.Request('https://'+n+'/',headers={'User-Agent':'Exhibit public URL check','Accept':'text/html'})
+                  try:r=urllib.request.urlopen(req,timeout=12)
+                  except urllib.error.HTTPError as e:r=e
+                  with r:
+                      result['http']=r.code;result['final_url']=r.url;result['server']=r.headers.get('server');result['body_prefix']=r.read(400).decode('utf-8','replace')
+              except Exception as e:result['http_error']=str(e)
+              return result
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as p:
+              for r in p.map(check,names):print('PUBLIC_RESULT='+json.dumps(r,ensure_ascii=True),flush=True)
+          PY
