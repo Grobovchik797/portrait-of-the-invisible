@@ -1,0 +1,58 @@
+name: V0.14 stage 4 topology and visual review
+on:
+  push:
+    branches: [v0.14-stage3-lighting]
+    paths: ['.github/workflows/v014-topology.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Audit actual tube connectivity and attachment
+        run: |
+          set -euo pipefail
+          test "$(git hash-object gallery.html)" = 736112fc0d97c1bd90f616fd903dbda49f7d4908
+          test "$(git rev-parse HEAD:research-data)" = 2aa4c24ce7fb3d543bf3b68669fe94d4c6e5ff4b
+          mkdir -p "$RUNNER_TEMP/topology"
+          python3 tools/audit_flagella_topology.py gallery.html "$RUNNER_TEMP/topology/topology.json"
+      - name: Retrieve earlier comparison images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48987672843 --repo "$GITHUB_REPOSITORY" --name v014-render-audit --dir "$RUNNER_TEMP/visual"
+      - name: Print compact visual contact sheets for review
+        run: |
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import os, pathlib, io, base64
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'visual'
+          for backend in ('webgl','canvas'):
+              for ver in (11,12):
+                  sheet=Image.new('RGB',(640,480),'#101820')
+                  draw=ImageDraw.Draw(sheet)
+                  for col,version in enumerate(('before','after')):
+                      for row,angle in enumerate(('front','side','reverse')):
+                          p=root/f'{version}-{backend}-{ver}-{angle}.png'
+                          im=Image.open(p).convert('RGB')
+                          im.thumbnail((316,140))
+                          x=col*320+(320-im.width)//2
+                          y=row*160+17
+                          sheet.paste(im,(x,y))
+                          draw.text((col*320+5,row*160+3),f'{version} {angle}',fill='white')
+                  buffer=io.BytesIO()
+                  sheet.save(buffer,format='JPEG',quality=68,optimize=True)
+                  print(f'CONTACT_{backend}_{ver}='+base64.b64encode(buffer.getvalue()).decode())
+          PY
+      - name: Save compact topology report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v014-flagella-topology
+          path: ${{ runner.temp }}/topology/
+          retention-days: 14
