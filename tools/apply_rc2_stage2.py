@@ -49,14 +49,14 @@ function visualMeshes(src){
       for(let k=0,j=0;k<p.length;k+=3,j+=4){
         const x=p[k],y=p[k+1],z=p[k+2];
         const a=noise(x*6,y*6,z*6),b=noise(x*17,y*17,z*17),d=noise(x*37,y*37,z*37);
-        // Keep the polar attachment region unchanged geometrically.
+        /* Keep the polar attachment region unchanged geometrically. */
         const taper=1-clamp((x-1.10)/.30,0,1);
         const relief=(.026*(a-.5)+.013*(b-.5)+.005*(d-.5))*taper;
         p[k]+=relief*n[k];p[k+1]+=relief*n[k+1];p[k+2]+=relief*n[k+2];
         const t=clamp(.24+.54*a+.25*b+.13*d,0,1);
         c[j]=Math.round(23+78*t);c[j+1]=Math.round(66+137*t);c[j+2]=Math.round(75+122*t);
       }
-      // Smooth normals from displaced triangles; preserve orientation.
+      /* Smooth normals from displaced triangles; preserve orientation. */
       n.fill(0);
       for(let j=0;j<m.f.length;j+=3){const a=m.f[j]*3,b=m.f[j+1]*3,d=m.f[j+2]*3,ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2],vx=p[d]-p[a],vy=p[d+1]-p[a+1],vz=p[d+2]-p[a+2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;for(const k of [a,b,d]){n[k]+=nx;n[k+1]+=ny;n[k+2]+=nz}}
       for(let k=0;k<n.length;k+=3){const l=Math.hypot(n[k],n[k+1],n[k+2]);if(l<1e-12){n.set(m.n.subarray(k,k+3),k);continue}const sign=n[k]*m.n[k]+n[k+1]*m.n[k+1]+n[k+2]*m.n[k+2]<0?-1:1;for(let a=0;a<3;a++)n[k+a]*=sign/l;}
@@ -68,7 +68,7 @@ function visualMeshes(src){
       if(near(cs[0],7440)>1e-5||near(cs[309],7441)>1e-5)throw Error('Unexpected cap ordering');
       for(let j=0;j<m.f.length;j+=3){const f=[m.f[j],m.f[j+1],m.f[j+2]];const q=f.filter(v=>v<7440).map(v=>Math.floor(v/24));if(Math.max(...q)-Math.min(...q)>1||f.includes(7440)&&q.some(v=>v!==0)||f.includes(7441)&&q.some(v=>v!==309))throw Error('Unexpected ring connectivity');}
       for(let r=0;r<rings;r++){const v=cs[r];const t=clamp((r-12)/32,0,1);const gain=1+.8*t*t*(3-2*t);for(let q=0;q<steps;q++){const k=(r*steps+q)*3,j=(r*steps+q)*4;for(let a=0;a<3;a++)p[k+a]=v[a]+gain*(p[k+a]-v[a]);const shade=.92+.08*Math.sin(r*.11+i);c[j]=Math.round(240*shade);c[j+1]=Math.round(202*shade);c[j+2]=Math.round(130*shade);}}
-      // Recompute normals for the wider display tube.
+      /* Recompute normals for the wider display tube. */
       n.fill(0);
       for(let j=0;j<m.f.length;j+=3){const a=m.f[j]*3,b=m.f[j+1]*3,d=m.f[j+2]*3,ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2],vx=p[d]-p[a],vy=p[d+1]-p[a+1],vz=p[d+2]-p[a+2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;for(const k of [a,b,d]){n[k]+=nx;n[k+1]+=ny;n[k+2]+=nz}}
       for(let k=0;k<n.length;k+=3){const l=Math.hypot(n[k],n[k+1],n[k+2]);if(l<1e-12){n.set(m.n.subarray(k,k+3),k);continue}const sign=n[k]*m.n[k]+n[k+1]*m.n[k+1]+n[k+2]*m.n[k+2]<0?-1:1;for(let a=0;a<3;a++)n[k+a]*=sign/l;}
