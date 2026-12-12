@@ -28,7 +28,9 @@ jobs:
           gh run download 48987672843 --repo "$GITHUB_REPOSITORY" --name v014-render-audit --dir "$RUNNER_TEMP/visual"
       - name: Print compact visual contact sheets for review
         run: |
-          python3 - <<'PY'
+          python3 -m venv "$RUNNER_TEMP/visual-env"
+          "$RUNNER_TEMP/visual-env/bin/pip" install --disable-pip-version-check pillow==11.3.0
+          "$RUNNER_TEMP/visual-env/bin/python" - <<'PY'
           from PIL import Image, ImageDraw
           import os, pathlib, io, base64
           root=pathlib.Path(os.environ['RUNNER_TEMP'])/'visual'
