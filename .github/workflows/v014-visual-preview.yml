@@ -1,0 +1,71 @@
+name: V0.14 RC1 local visual preview
+on:
+  push:
+    branches: [v0.14-stage3-lighting]
+    paths: ['.github/workflows/v014-visual-preview.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build visual-only copy
+        run: |
+          test "$(git rev-parse HEAD:research-data)" = 2aa4c24ce7fb3d543bf3b68669fe94d4c6e5ff4b
+          python3 tools/build_rc1_visual_preview.py . "$RUNNER_TEMP/rc1-visual"
+      - name: Install isolated Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/gallery-browser" --no-package-lock --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/gallery-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify direct file access and real pages
+        run: |
+          NODE_PATH="$RUNNER_TEMP/gallery-browser/node_modules" node <<'JS'
+          const {chromium}=require('playwright');
+          const {pathToFileURL}=require('node:url');
+          const path=require('node:path');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const b=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            try {
+              const ctx=await b.newContext({viewport:{width:1280,height:800},acceptDownloads:true});
+              const page=await ctx.newPage(), errors=[];
+              page.on('pageerror',e=>errors.push(e.message));
+              const dir=path.join(process.env.RUNNER_TEMP,'rc1-visual');
+              const open=async f=>page.goto(pathToFileURL(path.join(dir,f)).href);
+              await open('START.html');
+              assert.equal(await page.locator('a.link').count(),3);
+              const childPromise=ctx.waitForEvent('page');
+              await page.locator('a[href="research.html"]').click();
+              const science=await childPromise;
+              science.on('pageerror',e=>errors.push(e.message));
+              await science.locator('#view').waitFor();
+              await science.waitForFunction(()=>document.querySelector('#view').width>0&&document.body.innerText.includes('WebGL'));
+              assert.equal(await science.locator('#tourStart').count(),1);
+              await science.close();
+              await open('gallery.html');
+              await page.waitForFunction(()=>document.querySelector('#status')?.textContent==='WebGL 2');
+              await page.click('#v11');
+              assert(await page.locator('a[href="flagella-motion.html"]').count());
+              const download=page.waitForEvent('download');
+              await page.click('#download');await download;
+              await open('flagella-motion.html');
+              const initial=await page.locator('#helix').getAttribute('d');
+              await page.click('#play');
+              await page.waitForFunction(initial=>document.querySelector('#helix').getAttribute('d')!==initial,initial);
+              await page.click('#reset');assert.equal(await page.locator('#helix').getAttribute('d'),initial);
+              assert.deepEqual(errors,[]);
+              console.log('VISUAL_PREVIEW_PASS=launcher; science; WebGL gallery; GLB download; schematic start/reset');
+            } finally {await b.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+      - name: Upload tested local visual preview
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: portrait-v014-rc1-visual-preview
+          path: ${{ runner.temp }}/rc1-visual/
+          retention-days: 30
