@@ -10,7 +10,10 @@ const parts=await Promise.all(Array.from({length:8},(_,i)=>fetch('research-data/
 const html=parts.join('');
 if(html.length!==4893307||!html.endsWith('</script'+'></body></html>\n'))throw Error('Неполная сборка');
 clearTimeout(timer);
-document.open();document.write(html);document.close();
+const labels=[["Портрет невидимки — H. pylori · 0.10","Портрет невидимки — H. pylori"],["Конкурсная сборка · 0.10","Интерактивная модель"],[" · версия 0.10",""],["Паспорт экспоната / 0.10","Паспорт экспоната"]];
+let presentation=html;
+for(const [a,b] of labels){if(presentation.split(a).length!==2)throw Error("Несовместимые подписи модели");presentation=presentation.replace(a,b);}
+document.open();document.write(presentation);document.close();
 }catch(e){
 controller.abort();
 status.textContent=timedOut?'Не удалось загрузить модель за 90 секунд. Проверьте соединение и повторите попытку.':'Не удалось загрузить модель: '+(e.message||String(e))+'. Повторите попытку.';
