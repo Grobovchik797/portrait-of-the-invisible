@@ -1,4 +1,4 @@
-name: V0.14 RC1 integration and preview
+name: V0.14 RC1 integration and preview (retest)
 on:
   push:
     branches: [v0.14-stage3-lighting]
@@ -23,6 +23,7 @@ jobs:
           python3 tools/inspect_gallery_glb.py gallery.html "$RUNNER_TEMP/rc1-report/glb.json"
           cp index.html research.html gallery.html flagella-motion.html README.md "$RUNNER_TEMP/rc1-preview/"
           cp -r research-data "$RUNNER_TEMP/rc1-preview/"
+          cp tools/V014_ACCEPTANCE.md "$RUNNER_TEMP/rc1-preview/ACCEPTANCE.md"
           git rev-parse HEAD > "$RUNNER_TEMP/rc1-preview/BUILD.txt"
           cd "$RUNNER_TEMP/rc1-preview"
           sha256sum index.html research.html gallery.html flagella-motion.html research-data/* > SHA256SUMS.txt
