@@ -1,0 +1,110 @@
+name: RC2 stage 4 interface and contact regression
+on:
+  push:
+    branches: [v0.14-stage3-lighting]
+    paths: ['.github/workflows/rc2-stage4.yml']
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: v0.14-stage3-lighting
+      - name: Apply guarded patch and preserve baseline
+        run: |
+          set -euo pipefail
+          test "$(git hash-object gallery.html)" = 5cb427bfbde9cbc0fb93844c4d2d4051725d0b00
+          test "$(git hash-object index.html)" = fa8beb6f8a212b24e719c9acbda26d6286813247
+          test "$(git rev-parse HEAD:research-data)" = 2aa4c24ce7fb3d543bf3b68669fe94d4c6e5ff4b
+          test "$(git hash-object research.html)" = 0f7a20d245397d585e8add19a91926864e10b21b
+          mkdir -p "$RUNNER_TEMP/rc2-ui" "$RUNNER_TEMP/site/before" "$RUNNER_TEMP/site/after"
+          cp index.html gallery.html research.html flagella-motion.html "$RUNNER_TEMP/site/before/"
+          cp -r research-data "$RUNNER_TEMP/site/before/"
+          python3 tools/apply_rc2_stage4.py
+          cp index.html gallery.html research.html flagella-motion.html "$RUNNER_TEMP/site/after/"
+          cp -r research-data "$RUNNER_TEMP/site/after/"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re,subprocess
+          for name in ('index.html','gallery.html'):
+              scripts=re.findall(rb'<script>(.*?)</script>',Path(name).read_bytes(),re.S)
+              assert scripts
+              for i,s in enumerate(scripts):
+                  p=Path(os.environ['RUNNER_TEMP'])/f'{name}-{i}.js';p.write_bytes(s)
+                  check=subprocess.run(['node','--check',str(p)],capture_output=True)
+                  assert check.returncode==0,f'Invalid JavaScript {name}'
+          PY
+          python3 tools/build_rc2_stage4_preview.py "$RUNNER_TEMP/rc2-ui/portrait-v014-rc2-stage4.html"
+      - name: Verify flagellar contacts and preserved geometry
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check numpy==2.2.6 scipy==1.15.3 pillow==11.3.0
+          node tools/extract_rc2_flagella.cjs "$RUNNER_TEMP/site/before/gallery.html" "$RUNNER_TEMP/before-geometry.json"
+          node tools/extract_rc2_flagella.cjs gallery.html "$RUNNER_TEMP/after-geometry.json"
+          for variant in before after; do
+            "$RUNNER_TEMP/venv/bin/python" tools/audit_rc2_contacts.py "$RUNNER_TEMP/$variant-geometry.json" "$RUNNER_TEMP/rc2-ui/contacts-$variant.json"
+          done
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          import json,os
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])
+          a=json.loads((root/'before-geometry.json').read_text());b=json.loads((root/'after-geometry.json').read_text())
+          for old,new in zip(a,b):
+              for m,n in zip(old,new):
+                  assert m['p'][:864]==n['p'][:864] and m['p'][22320:22323]==n['p'][22320:22323]
+                  assert m['f']==n['f']
+          for variant,expected in [('before',202),('after',0)]:
+              r=json.loads((root/'rc2-ui'/f'contacts-{variant}.json').read_text())
+              assert len(r)==13 and all(x['contacts']==expected for x in r), (variant,[x['contacts'] for x in r])
+          print('CONTACT_GATE=202 to 0 at all 13 sampled states; unchanged first 12 rings and proximal poles')
+          PY
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Browser regression and actual screenshots
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > "$RUNNER_TEMP/http.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/after/index.html >/dev/null && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tools/check_rc2_stage4.cjs "$RUNNER_TEMP/rc2-ui"
+      - name: Build comparison images
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          from PIL import Image,ImageDraw,ImageFont
+          from pathlib import Path
+          import os
+          root=Path(os.environ['RUNNER_TEMP'])/'rc2-ui'
+          font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',22)
+          for label in ('1280x920','390x844','844x390'):
+              a=Image.open(root/f'shell-before-{label}.png').convert('RGB');b=Image.open(root/f'shell-after-{label}.png').convert('RGB')
+              w,h=a.size;assert b.size==(w,h)
+              out=Image.new('RGB',(2*w,h+42),'#0a1119');draw=ImageDraw.Draw(out)
+              draw.text((10,7),'До · этап 3',font=font,fill='white')
+              draw.text((w+10,7),'После · этап 4',font=font,fill='white')
+              out.paste(a,(0,42));out.paste(b,(w,42));out.save(root/f'comparison-{label}.png')
+          PY
+          cp gallery.html index.html "$RUNNER_TEMP/rc2-ui/"
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rc2-stage4-ui
+          path: ${{ runner.temp }}/rc2-ui/
+          retention-days: 30
+      - name: Commit only tested gallery and index
+        run: |
+          set -euo pipefail
+          test "$(git diff --name-only)" = "$(printf 'gallery.html\nindex.html')"
+          test "$(git branch --show-current)" = v0.14-stage3-lighting
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add gallery.html index.html
+          git commit -m 'Apply RC2 stage 4 interface, motion optimization and contact correction'
+          git push origin HEAD:refs/heads/v0.14-stage3-lighting
