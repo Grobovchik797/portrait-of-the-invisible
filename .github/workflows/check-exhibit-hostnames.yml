@@ -1,0 +1,29 @@
+name: Check proposed exhibit hostnames (read only)
+on:
+  push:
+    branches: [v0.14-stage3-lighting]
+    paths: ['.github/workflows/check-exhibit-hostnames.yml']
+permissions:
+  contents: read
+jobs:
+  dns:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Query public DNS without reserving any name
+        run: |
+          python3 - <<'PY'
+          import json,urllib.request,urllib.parse,concurrent.futures
+          names=['pylori.pages.dev','pylori-art.pages.dev','portrait-pylori.pages.dev','pylori-exhibit.pages.dev','pylori-art.netlify.app','pylori.netlify.app','cloudflare-docs-7ou.pages.dev','www.cloudflare.com']
+          def check(n):
+              result={'name':n}
+              for provider,url in [('google','https://dns.google/resolve'),('cloudflare','https://cloudflare-dns.com/dns-query')]:
+                  try:
+                      req=urllib.request.Request(url+'?'+urllib.parse.urlencode({'name':n,'type':'A'}),headers={'Accept':'application/dns-json','User-Agent':'Exhibit DNS check'})
+                      with urllib.request.urlopen(req,timeout=10) as r: v=json.load(r)
+                      result[provider]={'status':v.get('Status'),'answer':v.get('Answer',[])}
+                  except Exception as e:result[provider]={'error':str(e)}
+              return result
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as p:
+              for r in p.map(check,names):print('DNS_RESULT='+json.dumps(r),flush=True)
+          PY
