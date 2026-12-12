@@ -1,0 +1,8 @@
+# Staging configuration only. Remote build is blocked until explicit approval.
+[build]
+  command = "python3 tools/prepare_netlify.py --netlify-build"
+  publish = "netlify-dist"
+
+# The exhibit's iframe routing compares exact .html paths.
+[build.processing.html]
+  pretty_urls = false
