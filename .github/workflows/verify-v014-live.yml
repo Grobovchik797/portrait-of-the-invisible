@@ -1,0 +1,89 @@
+name: Verify public V0.14 teacher edition
+on:
+  push:
+    branches: [release/v0.14-teacher]
+    paths: ['.github/workflows/verify-v014-live.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 484b69cac86b51481ea224c43f684987eb38f68e
+          persist-credentials: false
+      - name: Verify actual public HTTPS files match approved release
+        run: |
+          python3 - <<'PY'
+          import hashlib,urllib.request,time,concurrent.futures
+          from pathlib import Path
+          base='https://grobovchik797.github.io/portrait-of-the-invisible/'
+          names=['index.html','gallery.html','research.html','flagella-motion.html']+[f'research-data/part-{i}.txt' for i in range(8)]
+          def check(name):
+              url=base+name+'?release=484b69c'
+              with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'V0.14 release verification','Cache-Control':'no-cache'}),timeout=30) as r:
+                  b=r.read();assert r.status==200 and r.url.startswith(base)
+              assert b==Path(name).read_bytes(),f'Public bytes differ: {name}'
+              return name,len(b),hashlib.sha256(b).hexdigest()
+          for attempt in range(6):
+              try:
+                  with urllib.request.urlopen(base+'?release=484b69c',timeout=20) as r:
+                      assert r.status==200 and r.read()==Path('index.html').read_bytes()
+                  break
+              except Exception as e:
+                  print('ROOT_RETRY',attempt,str(e),flush=True)
+                  if attempt==5:raise
+                  time.sleep(8)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+              for row in ex.map(check,names):print('LIVE_EXACT_FILE='+str(row),flush=True)
+          print('LIVE_HTTPS_PASS=12/12 + root')
+          PY
+      - name: Install Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-package-lock --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test real public browser navigation
+        run: |
+          mkdir -p "$RUNNER_TEMP/live"
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node <<'JS'
+          const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('path'),fs=require('fs');
+          (async()=>{
+            const root=path.join(process.env.RUNNER_TEMP,'live'),url='https://grobovchik797.github.io/portrait-of-the-invisible/',report=[];
+            const b=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            try{
+              for(const viewport of [{width:1280,height:920},{width:390,height:844}]){
+                const ctx=await b.newContext({viewport,hasTouch:viewport.width===390,deviceScaleFactor:1});
+                const p=await ctx.newPage(),errors=[],parts=new Set();
+                p.on('pageerror',e=>errors.push(e.message));
+                p.on('response',r=>{if(r.ok()&&/\/research-data\/part-\d\.txt$/.test(r.url()))parts.add(r.url())});
+                const res=await p.goto(url,{waitUntil:'domcontentloaded',timeout:60000});assert.equal(res.status(),200);
+                const f=p.frameLocator('#exhibit');await f.locator('#flagPlay:not([disabled])').waitFor({timeout:60000});
+                assert.equal(await p.locator('#art').getAttribute('aria-current'),'page');
+                assert(!(await p.locator('header').innerText()).includes('RC2'));
+                assert(!(await f.locator('body').innerText()).includes('этап 4'));
+                await f.locator('#flagPlay').click();await f.locator('#flagPlay[aria-pressed=true]').waitFor();await f.locator('#flagReset').click();
+                const mode=await f.locator('#status').textContent();
+                assert(['WebGL 2','Совместимый 3D-режим'].includes(mode));
+                await p.screenshot({path:path.join(root,'gallery-'+viewport.width+'.png')});
+                await p.click('#science');await f.locator('#view').waitFor({timeout:60000});assert.equal(parts.size,8);
+                await f.locator('[data-chapter=inside]').click();assert.equal(await f.locator('.legend').count(),6);
+                await f.locator('.legend').first().click();assert.equal(await f.locator('.legend').first().getAttribute('aria-pressed'),'true');
+                await p.screenshot({path:path.join(root,'science-'+viewport.width+'.png')});
+                await p.click('#art');await f.locator('#flagPlay:not([disabled])').waitFor({timeout:60000});
+                assert.deepEqual(errors,[]);
+                report.push({viewport,mode,parts:parts.size,animation:true,science:true,navigation:true,pageErrors:errors});
+                await ctx.close();
+              }
+              console.log('LIVE_BROWSER_PASS='+JSON.stringify(report));fs.writeFileSync(path.join(root,'live-report.json'),JSON.stringify(report,null,2));
+            }finally{await b.close()}
+          })().catch(e=>{console.error(e.stack);process.exitCode=1});
+          JS
+      - name: Store public-site screenshots and evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v014-live-verification
+          path: ${{ runner.temp }}/live/
+          retention-days: 30
